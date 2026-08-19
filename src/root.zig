@@ -1,6 +1,25 @@
 //! Collection of helper methods + data structures used 
 //! through out the project
-pub const fileReader = @import("fileReader.zig");
-const verifier = @import("verifier.zig");
+const fileReader = @import("fileReader.zig");
+const tokenizer = @import("parser/tokenizer.zig");
+const lexer = @import("parser/lexer.zig");
+const table = @import("parser/table.zig");
 
-pub const VerifyDFA = verifier.verify;
+const std = @import("std");
+
+const Io = std.Io;
+const Allocator = std.mem.Allocator;
+
+
+pub fn parse(io: Io, alloc: Allocator, path: []const u8) !void {
+    const bytes = try fileReader.readFileContent(io, alloc, path);
+    defer alloc.free(bytes);
+
+    var tokens = tokenizer.Tokenizer.init(bytes);
+
+    var st = try table.SymbolTable.init(alloc);
+    defer st.deinit();
+
+    try lexer.parse(&tokens, &st);
+}
+

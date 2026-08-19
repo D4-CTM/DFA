@@ -36,20 +36,14 @@ const Commands = enum {
 
 fn help() void {
     std.log.info("Commands:", .{});
-    std.log.info("parse <path to .dnf file> <dnf name>", .{});
-    std.log.info("Validates the dnf structure and stores it\n", .{});
+    std.log.info("parse <path to .dfa file> <?output>", .{});
+    std.log.info("Validates the dfa structure and outputs a .bdfa file.\n", .{});
 
-    std.log.info("Execute <name> [-v] [<string> | -f <input file>]", .{});
-    std.log.info("Executes a stored DNF and outputs if it's valid or not. Accepts a file as input if using.\n", .{});
+    std.log.info("Execute <path to .bdfa> [<string> | -f <input file>]", .{});
+    std.log.info("Executes a .bdfa and outputs if it's valid or not.\n", .{});
 
-    std.log.info("list", .{});
-    std.log.info("Lists all the parsed DNFs\n", .{});
-
-    std.log.info("Join <dnf name> <dnf name>", .{});
-    std.log.info("Executions a UNION dnf\n", .{});
-
-    std.log.info("dot <dnf name>", .{});
-    std.log.info("Will output a .dot file that can be process", .{});
+    std.log.info("Join <path to .bdfa 1> <path to .bdfa 2>", .{});
+    std.log.info("Executions a UNION operation in 2 different dfa\n", .{});
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -69,18 +63,12 @@ pub fn main(init: std.process.Init) !void {
     if (args.next()) |arg| switch (Commands.parse(arg)) {
         .Parse => {
             const path = args.next() orelse {
-                std.log.info("parse <path to .dnf file> <name>", .{});
-                std.log.err("Parse command must contain a path to a .dnf file", .{});
+                std.log.info("parse <path to .dfa file>", .{});
+                std.log.err("Parse command must contain a path to a .dfa file", .{});
                 return;
             };
 
-            const name = args.next() orelse {
-                std.log.info("parse <path to .dnf file> <name>", .{});
-                std.log.err("Parse command must contain the name of the DNF", .{});
-                return;
-            };
-
-            try DFA.VerifyDFA(io, alloc, path, name);
+            try DFA.parse(io, alloc, path);
         },
         .Unknown => {
             help();
