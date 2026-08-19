@@ -2,70 +2,94 @@ const std = @import("std");
 const Io = std.Io;
 
 const DFA = @import("DFA");
+const eql = std.mem.eql;
+const ArgsIter = std.process.Args.Iterator;
+
+const Commands = enum {
+    Parse,
+    Execute,
+    List,
+    Join,
+    Print,
+    Unknown,
+
+    fn parse(str: []const u8) Commands {
+        if (eql(u8, str, "parse")) {
+            return .Parse;
+        }
+
+        if (eql(u8, str, "execute")) {
+            return .Execute;
+        }
+
+        if (eql(u8, str, "list")) {
+            return .List;
+        }
+
+        if (eql(u8, str, "Join")) {
+            return .Join;
+        }
+
+        return .Unknown;
+    }
+};
+
+fn help() void {
+    std.log.info("Commands:", .{});
+    std.log.info("parse <path to .dnf file> <dnf name>", .{});
+    std.log.info("Validates the dnf structure and stores it\n", .{});
+
+    std.log.info("Execute <name> [-v] [<string> | -f <input file>]", .{});
+    std.log.info("Executes a stored DNF and outputs if it's valid or not. Accepts a file as input if using.\n", .{});
+
+    std.log.info("list", .{});
+    std.log.info("Lists all the parsed DNFs\n", .{});
+
+    std.log.info("Join <dnf name> <dnf name>", .{});
+    std.log.info("Executions a UNION dnf\n", .{});
+
+    std.log.info("dot <dnf name>", .{});
+    std.log.info("Will output a .dot file that can be process", .{});
+}
 
 pub fn main(init: std.process.Init) !void {
-    // Prints to stderr, unbuffered, ignoring potential errors.
-    std.debug.print("All your {s} are belong to us.\n", .{"codebase"});
+    const alloc = init.gpa;
 
-    // This is appropriate for anything that lives as long as the process.
-    const arena: std.mem.Allocator = init.arena.allocator();
+    var args = try init.minimal.args.iterateAllocator(alloc);
+    defer args.deinit();
 
-    // Accessing command line arguments:
-    const args = try init.minimal.args.toSlice(arena);
-    for (args) |arg| {
-        std.log.info("arg: {s}", .{arg});
+    if (!args.skip()) {
+        help();
+        return;
     }
 
-    // In order to do I/O operations need an `Io` instance.
-    const io = init.io;
+    var io = init.io;
+    _ = &io;
 
-    // Stdout is for the actual output of your application, for example if you
-    // are implementing gzip, then only the compressed bytes should be sent to
-    // stdout, not any debugging messages.
-    var stdout_buffer: [1024]u8 = undefined;
-    var stdout_file_writer: Io.File.Writer = .init(.stdout(), io, &stdout_buffer);
-    const stdout_writer = &stdout_file_writer.interface;
+    if (args.next()) |arg| switch (Commands.parse(arg)) {
+        .Parse => {
+            const path = args.next() orelse {
+                std.log.info("parse <path to .dnf file> <name>", .{});
+                std.log.err("Parse command must contain a path to a .dnf file", .{});
+                return;
+            };
 
-    try DFA.printAnotherMessage(stdout_writer);
+            const name = args.next() orelse {
+                std.log.info("parse <path to .dnf file> <name>", .{});
+                std.log.err("Parse command must contain the name of the DNF", .{});
+                return;
+            };
 
-    try stdout_writer.flush(); // Don't forget to flush!
-}
-
-test "simple test" {
-    const gpa = std.testing.allocator;
-    var list: std.ArrayList(i32) = .empty;
-    defer list.deinit(gpa); // Try commenting this out and see if zig detects the memory leak!
-    try list.append(gpa, 42);
-    try std.testing.expectEqual(@as(i32, 42), list.pop());
-}
-
-test "fuzz example" {
-    try std.testing.fuzz({}, testOne, .{});
-}
-
-fn testOne(context: void, smith: *std.testing.Smith) !void {
-    _ = context;
-    // Try passing `--fuzz` to `zig build test` and see if it manages to fail this test case!
-
-    const gpa = std.testing.allocator;
-    var list: std.ArrayList(u8) = .empty;
-    defer list.deinit(gpa);
-    while (!smith.eos()) switch (smith.value(enum { add_data, dup_data })) {
-        .add_data => {
-            const slice = try list.addManyAsSlice(gpa, smith.value(u4));
-            smith.bytes(slice);
+            try DFA.VerifyDFA(io, alloc, path, name);
         },
-        .dup_data => {
-            if (list.items.len == 0) continue;
-            if (list.items.len > std.math.maxInt(u32)) return error.SkipZigTest;
-            const len = smith.valueRangeAtMost(u32, 1, @min(32, list.items.len));
-            const off = smith.valueRangeAtMost(u32, 0, @intCast(list.items.len - len));
-            try list.appendSlice(gpa, list.items[off..][0..len]);
-            try std.testing.expectEqualSlices(
-                u8,
-                list.items[off..][0..len],
-                list.items[list.items.len - len ..],
-            );
+        .Unknown => {
+            help();
         },
-    };
+        else => {
+            std.log.warn("Not Implemented", .{});
+            return;
+        },
+    } else {
+        help();
+    }
 }

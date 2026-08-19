@@ -1,0 +1,27 @@
+//! Helper methods to open and read files.
+const std = @import("std");
+const Io = std.Io;
+const Allocator = std.mem.Allocator;
+
+pub fn openFile(io: Io, path: []const u8) !Io.File {
+    return if (std.fs.path.isAbsolute(path))
+        try Io.Dir.openFileAbsolute(io, path, .{})
+    else
+        try Io.Dir.cwd().openFile(io, path, .{});
+
+}
+
+/// Returns allocated file content. Remember to free memory
+pub fn readFileContent(io: Io, alloc: Allocator, path: []const u8) ![]u8 {
+    var file = openFile(io, path) catch |err| {
+        std.log.err("Unable to open file: {s}", .{ path });
+        return err;
+    };
+    defer file.close(io);
+
+    var buffer: [1024]u8 = undefined;
+    var reader = file.reader(io, &buffer);
+
+    var interface = &reader.interface;
+    return try interface.allocRemaining(alloc, .unlimited);
+}
