@@ -3,7 +3,7 @@
 const fileReader = @import("fileReader.zig");
 const tokenizer = @import("parser/tokenizer.zig");
 const lexer = @import("parser/lexer.zig");
-const table = @import("parser/table.zig");
+const FDFA = @import("parser/FormalDFA.zig");
 
 const std = @import("std");
 
@@ -17,10 +17,10 @@ pub fn parse(io: Io, alloc: Allocator, path: []const u8) !void {
 
     var tokens = tokenizer.Tokenizer.init(bytes);
 
-    var st = try table.SymbolTable.init(alloc);
+    var st = try FDFA.FormalDFA.init(alloc);
     defer st.deinit();
 
-    var dfa = try lexer.parse(&tokens, &st);
-    dfa.Print();
+    try lexer.parse(&tokens, &st);
+    st.print();
 }
 

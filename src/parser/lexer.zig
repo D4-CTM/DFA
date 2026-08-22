@@ -1,14 +1,12 @@
 const std = @import("std");
 const tokenizer = @import("tokenizer.zig");
-const table = @import("table.zig");
-const dfa = @import("../DFA.zig");
+const FDFA = @import("FormalDFA.zig");
 
 const Tokenizer = tokenizer.Tokenizer;
 const TokenType = tokenizer.TokenType;
 const Token = tokenizer.Token;
-const FDfa = dfa.FormalDFA;
 
-const SymbolTable = table.SymbolTable;
+const FormalDFA = FDFA.FormalDFA;
 
 fn expectToken(token: ?Token, tType: TokenType) !Token {
     if (token == null) {
@@ -36,7 +34,7 @@ pub fn expectTokenData(token: Token) ![]u8 {
     }
 }
 
-pub fn parseFinalNodes(tokens: *Tokenizer, st: *SymbolTable) !void {
+pub fn parseFinalNodes(tokens: *Tokenizer, st: *FormalDFA) !void {
     const token = try expectToken(try tokens.consume(), .NAME);
     _ = try expectTokenData(token);
 
@@ -51,22 +49,20 @@ pub fn parseFinalNodes(tokens: *Tokenizer, st: *SymbolTable) !void {
     }
 }
 
-pub fn parse(tokens: *Tokenizer, st: *SymbolTable) !FDfa {
-    var fdfa: FDfa = .{};
-
+pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
     while (try tokens.consume()) |token| switch (token.tType) {
         .DASH => {
-            if (fdfa.initialNode) |_| {
+            if (st.initialNode != null) {
                 std.log.err("An initial node is already defined, there cannot be multple nodes.", .{});
                 return error.MultipleInitialNodes;
             }
             _ = try expectToken(try tokens.consume(), .GREATER_THAN);
 
             const name = try expectToken(try tokens.consume(), .NAME);
-            fdfa.initialNode = try st.getOrPutNode(try expectTokenData(name));
+            st.initialNode = try st.getOrPutNode(try expectTokenData(name));
         },
         .LITERAL_FINAL_NODES => {
-            if (fdfa.finalNodes) |_| {
+            if (st.finalNodes.len > 0) {
                 std.log.err("Final nodes where already defined.", .{});
                 return error.MultipleInitialNodes;
             }
@@ -105,10 +101,4 @@ pub fn parse(tokens: *Tokenizer, st: *SymbolTable) !FDfa {
             return error.InvalidToken;
         },
     };
-
-    fdfa.nodes = st.sliceNodes();
-    fdfa.alphabet = st.sliceAlph();
-    fdfa.finalNodes = st.sliceFinalNodes();
-
-    return fdfa;
 }
