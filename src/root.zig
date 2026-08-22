@@ -20,6 +20,7 @@ pub fn parse(io: Io, alloc: Allocator, path: []const u8) !void {
     var st = try table.SymbolTable.init(alloc);
     defer st.deinit();
 
-    try lexer.parse(&tokens, &st);
+    var dfa = try lexer.parse(&tokens, &st);
+    dfa.Print();
 }
 

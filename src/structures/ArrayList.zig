@@ -3,7 +3,27 @@ const std = @import("std");
 
 const Allocator = std.mem.Allocator;
 
-const eql = std.meta.eql;
+fn eql(comptime T: type, a: T, b: T) bool {
+    const info = @typeInfo(T);
+
+    const is_slice = switch (info) {
+        .pointer => |ptr| ptr.size == .slice,
+        else => false,
+    };
+
+    if (is_slice) {
+        const Child = info.pointer.child;
+        if (std.mem.eql(Child, a, b)) {
+            return true;
+        }
+    } else {
+        if (a == b) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 pub fn ArrayList(comptime T: anytype) type {
     return struct {
@@ -14,11 +34,7 @@ pub fn ArrayList(comptime T: anytype) type {
         alloc: Allocator,
 
         pub fn init(alloc: Allocator, initialSize: usize) !Self {
-            return .{
-                .alloc = alloc,
-                .len = 0,
-                .data = try alloc.alloc(T, initialSize)
-            };
+            return .{ .alloc = alloc, .len = 0, .data = try alloc.alloc(T, initialSize) };
         }
 
         pub fn add(this: *Self, item: T) !void {
@@ -37,31 +53,39 @@ pub fn ArrayList(comptime T: anytype) type {
                 return;
             }
 
-            std.mem.copyForwards(T, this.data[idx..this.len], this.data[idx+1..this.len]);
+            std.mem.copyForwards(T, this.data[idx..this.len], this.data[idx + 1 .. this.len]);
 
             this.len -= 1;
-            return ;
+            return;
         }
 
         pub fn remove(this: *Self, item: T) void {
             for (0..(this.len - 1)) |idx| {
-                if (eql(this.data[idx], item)) {
-                    std.mem.copyForwards(T, this.data[idx..this.len], this.data[idx+1..this.len]);
-    
+                if (eql(T, this.data[idx], item)) {
+                    std.mem.copyForwards(T, this.data[idx..this.len], this.data[idx + 1 .. this.len]);
+
                     this.len -= 1;
-                    return ;
-                } 
+                    return;
+                }
             }
-            
-            if (eql(this.data[(this.len-1)], item)) {
+
+            if (eql(T, this.data[(this.len - 1)], item)) {
                 this.len -= 1;
-                return ;
-            } 
+                return;
+            }
         }
 
         pub fn get(this: *Self, item: T) ?T {
             for (0..this.len) |idx| {
-                if (eql(this.data[idx], item)) return this.data[idx];
+                if (eql(T, this.data[idx], item)) return this.data[idx];
+            }
+
+            return null;
+        }
+
+        pub fn indexOf(this: *Self, item: T) ?usize {
+            for (0..this.len) |idx| {
+                if (eql(T, this.data[idx], item)) return idx;
             }
 
             return null;
