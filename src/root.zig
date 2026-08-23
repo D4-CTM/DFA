@@ -11,11 +11,10 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
-pub fn parse(io: Io, alloc: Allocator, path: []const u8, name: []const u8) !void {
-    const bytes = try fileHelper.readFileContent(io, alloc, path);
-    defer alloc.free(bytes);
+pub const readFile = fileHelper.readFileContent;
 
-    var tokens = tokenizer.Tokenizer.init(bytes);
+pub fn parse(io: Io, alloc: Allocator, source: []u8, name: []const u8) !void {
+    var tokens = tokenizer.Tokenizer.init(source);
 
     var st = try FDFA.FormalDFA.init(alloc);
     defer st.deinit();
@@ -31,6 +30,17 @@ pub fn parse(io: Io, alloc: Allocator, path: []const u8, name: []const u8) !void
 
     try st.print();
     try st.writeTo(&writer.interface);
+}
+
+pub fn execute(io: Io, alloc: Allocator, path: []const u8, str: []const u8) !void {
+    var bdfa = try BDFA.BinaryDFA.readFrom(alloc, io, path);
+    defer bdfa.deinit();
+
+    if (try bdfa.execute(str)) {
+        std.log.info("Valid input.", .{});
+    } else {
+        std.log.warn("Invalid input", .{});
+    }
 }
 
 pub fn print(io: Io, alloc: Allocator, path: []const u8) !void {

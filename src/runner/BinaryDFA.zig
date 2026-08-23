@@ -28,13 +28,18 @@ fn logCharArr(title: []const u8, arr: []u8) void {
     std.log.info("]", .{});
 }
 
+fn indexOf(comptime T: type, list: []T, item: T) ?usize {
+    for (list, 0..) |c, idx| if (item == c) return idx;
+
+    return null;
+}
 
 pub const BinaryDFA = struct {
     alloc: Allocator,
 
     nodeNames: [][]u8,
     alphabet: []u8,
-    initialNode: ?usize,
+    initialNode: usize,
     finalNodes: ?[]usize,
     transitions: []usize,
 
@@ -56,11 +61,7 @@ pub const BinaryDFA = struct {
         const alphabetLen = try r.takeInt(usize, .little);
         const alphs = try r.readSliceEndianAlloc(alloc, u8, alphabetLen, .little);
 
-        const existsInitial = try r.takeInt(u8, .little);
-        var initialNode: ?usize = null;
-        if (existsInitial == @intFromBool(true)) {
-            initialNode = try r.takeInt(usize, .little);
-        }
+        const initialNode = try r.takeInt(usize, .little);
 
         const existsFinalNodes = try r.takeInt(u8, .little);
         var finalNodes: ?[]usize = null;
@@ -82,14 +83,31 @@ pub const BinaryDFA = struct {
         };
     }
 
+    pub fn execute(this: *BinaryDFA, input: []const u8) !bool {
+        const alph = this.alphabet;
+        const fNodes = this.finalNodes orelse {
+            std.log.warn("Automaton doesn't has defined a final node.", .{});
+            return false;
+        };
+
+        var curNode = this.initialNode;
+        for (input, 0..) |char, idx| {
+            const alphIdx = indexOf(u8, alph, char) orelse {
+                std.log.err("The input has an invalid character [{c}] at index: {d}", .{ char, idx });
+                return error.InvalidInput;
+            };
+
+            curNode = this.transitions[(curNode * alph.len) + alphIdx];
+        }
+
+        return indexOf(usize, fNodes, curNode) != null;
+    }
+
     pub fn print(this: *BinaryDFA) !void {
         logStrArr("Nodes", this.nodeNames);
         logCharArr("Alphabet", this.alphabet);
 
-
-        if (this.initialNode) |in| {
-            std.log.info("InitialNode: {d}", .{in});
-        } else std.log.warn("No initial node found", .{});
+        std.log.info("InitialNode: {d}", .{this.initialNode});
 
         if (this.finalNodes) |fnds| {
             logIntArr("Final Nodes", fnds);

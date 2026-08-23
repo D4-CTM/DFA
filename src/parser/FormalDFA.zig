@@ -52,6 +52,7 @@ const TransitionTable = struct {
         this.data = try this.alloc.realloc(this.data, ((this.rows + 1) * this.cols));
 
         this.rows += 1;
+        std.log.debug("Data capacity: {d}", .{ this.data.len });
     }
 
     pub fn addCol(this: *TransitionTable) !void {
@@ -65,10 +66,11 @@ const TransitionTable = struct {
             const oldPos = targetRow * cols;
             const newPos = targetRow * newCols;
 
-            std.mem.copyBackwards(usize, this.data[oldPos..(oldPos + cols)], this.data[newPos..(newPos + cols)]);
+            std.mem.copyBackwards(usize, this.data[newPos..(newPos + cols)], this.data[oldPos..(oldPos + cols)]);
         }
 
         this.cols += 1;
+        std.log.debug("Data capacity: {d}", .{ this.data.len });
     }
 
     pub fn tableCapcity(this: *TransitionTable) usize {
@@ -76,18 +78,20 @@ const TransitionTable = struct {
     }
 
     pub fn addTransition(this: *TransitionTable, row: usize, col: usize, data: usize) !void {
-        if (row > this.rows) {
+        std.log.debug("Transition: {d} -> {d} : {d}", .{row, col, data});
+        if (row >= this.rows) {
             std.log.err("Invalid row [{d}]. Current row len: {d}", .{row, this.rows});
             return error.InvalidRow;
         }
 
-        if (col > this.cols) {
+        if (col >= this.cols) {
             std.log.err("Invalid col [{d}]. Current col len: {d}", .{col, this.cols});
             return error.InvalidColumn;
         }
 
         this.data[(row * this.cols) + col] = data;
         this.itemCount += 1;
+        std.log.debug("Created succesfully", .{});
     }
 
     pub fn getTransition(this: *TransitionTable, row: usize, col: usize) !usize {
@@ -186,7 +190,7 @@ pub const FormalDFA = struct {
     }
 
     pub fn addTransition(this: *FormalDFA, nodeA: usize, nodeB: usize, alph: usize) !void {
-        try this.transitions.addTransition(nodeA, nodeB, alph);
+        try this.transitions.addTransition(nodeA, alph, nodeB);
     }
 
     pub fn sliceNodes(this: *FormalDFA) ?[][]u8 {
@@ -232,7 +236,7 @@ pub const FormalDFA = struct {
     /// File format
     /// 1. NodeNames : usize -> [usize -> []u8]
     /// 2. Alphabet : usize -> [u8]
-    /// 3. InitialNode : bool (-> usize)
+    /// 3. InitialNode : usize
     /// 4. FinalNode : bool (-> usize -> [usize])
     /// 5. transitions : [usize]
     ///
@@ -265,11 +269,10 @@ pub const FormalDFA = struct {
         }
 
         if (this.initialNode) |in| {
-            try w.writeInt(u8, @intFromBool(true), .little);
             try w.writeInt(usize, in, .little);
         } else {
-            std.log.warn("Automaton has no initial node", .{});
-            try w.writeInt(u8, @intFromBool(false), .little);
+            std.log.err("Automaton has no initial node", .{});
+            return error.InvalidInitialNode;
         }
 
         if (this.sliceFinalNodes()) |fNodes| {

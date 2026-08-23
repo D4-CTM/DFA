@@ -41,11 +41,11 @@ fn help() void {
     std.log.info("print <path to .bdfa>", .{});
     std.log.info("Reads a .bdfa file and prints it's data.\n", .{});
 
-    std.log.info("jxecute <path to .bdfa> [<string> | -f <input file>]", .{});
+    std.log.info("execute <path to .bdfa> [<string> | -f <input file>]", .{});
     std.log.info("Executes a .bdfa and outputs if it's valid or not.\n", .{});
 
-    std.log.info("join <path to .bdfa 1> <path to .bdfa 2>", .{});
-    std.log.info("Executions a UNION operation in 2 different dfa\n", .{});
+    std.log.info("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
+    std.log.info("Executions a UNION operation in 2 different dfa and outputs the result in a new union.bdfa\n", .{});
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -66,13 +66,16 @@ pub fn main(init: std.process.Init) !void {
         .Parse => {
             const path = args.next() orelse {
                 std.log.info("parse <path to .dfa file> [<output>]", .{});
-                std.log.err("Parse command must contain a path to a .dfa file", .{});
+                std.log.err("Parse command must have a path to a .dfa file", .{});
                 return error.IncompleteCommand;
             };
 
-            const name = args.next() orelse  "out.bdfa";
+            const bytes = try DFA.readFile(io, alloc, path);
+            defer alloc.free(bytes);
 
-            try DFA.parse(io, alloc, path, name);
+            const name = args.next() orelse "out.bdfa";
+
+            try DFA.parse(io, alloc, bytes, name);
         },
         .Print => {
             const path = args.next() orelse {
@@ -82,6 +85,35 @@ pub fn main(init: std.process.Init) !void {
             };
 
             try DFA.print(io, alloc, path);
+        },
+        .Execute => {
+            const path = args.next() orelse {
+                std.log.info("execute <path to .bdfa> [<string> | -f <input file>]", .{});
+                std.log.err("Execute command must have a path to a .dfa file", .{});
+                return error.IncompleteCommand;
+            };
+
+            const str = args.next() orelse {
+                std.log.info("execute <path to .bdfa> [<string> | -f <input file>]", .{});
+                std.log.err("Execute command expects a raw string or a file input", .{});
+                return error.IncompleteCommand;
+            };
+
+            if (eql(u8, str, "-f")) {
+                const contentPath = args.next() orelse {
+                    std.log.info("execute <path to .bdfa> -f <input file>", .{});
+                    std.log.err("Expected file path", .{});
+                    return error.IncompleteCommand;
+                };
+
+                const fileData = try DFA.readFile(io, alloc, contentPath);
+                defer alloc.free(fileData);
+
+                try DFA.execute(io, alloc, path, fileData);
+                return;
+            }
+
+            try DFA.execute(io, alloc, path, str);
         },
         .Unknown => {
             help();
