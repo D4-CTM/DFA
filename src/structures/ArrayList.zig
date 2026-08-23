@@ -25,9 +25,29 @@ fn eql(comptime T: type, a: T, b: T) bool {
     return false;
 }
 
-pub fn ArrayList(comptime T: anytype) type {
+pub fn ArrayList(comptime T: type) type {
     return struct {
         const Self = @This();
+
+        const Iterator = struct {
+            data: []T,
+            current: usize = 0,
+            max: usize,
+
+            pub fn peek(this: *Iterator) ?T {
+                if (this.current >= this.max)
+                    return null;
+
+                const data = this.data[this.current];
+                return data;
+            }
+
+            pub fn next(this: *Iterator) ?T {
+                const data = this.peek();
+                this.current += 1;
+                return data;
+            }
+        };
 
         data: []T,
         len: usize,
@@ -37,14 +57,11 @@ pub fn ArrayList(comptime T: anytype) type {
             return .{ .alloc = alloc, .len = 0, .data = try alloc.alloc(T, initialSize) };
         }
 
-        /// This makes sure that the ArrayList is capable of supporting `n` amount of elements
-        /// this will never shrink the data but will trigger a realloc if needed.
-        pub fn ensureCapacity(this: *Self, n: usize) !void {
-            if (this.data.len <= n) {
-                return ;
-            }
-
-            this.data = this.alloc.realloc(this.data, n);
+        pub fn iterate(this: *Self) Iterator {
+            return .{
+                .data = this.data,
+                .max = this.len
+            };
         }
 
         pub fn put(this: *Self, item: T) !void {

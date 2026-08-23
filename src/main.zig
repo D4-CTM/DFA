@@ -7,10 +7,9 @@ const ArgsIter = std.process.Args.Iterator;
 
 const Commands = enum {
     Parse,
-    Execute,
-    List,
-    Join,
     Print,
+    Execute,
+    Join,
     Unknown,
 
     fn parse(str: []const u8) Commands {
@@ -22,12 +21,12 @@ const Commands = enum {
             return .Execute;
         }
 
-        if (eql(u8, str, "list")) {
-            return .List;
+        if (eql(u8, str, "join")) {
+            return .Join;
         }
 
-        if (eql(u8, str, "Join")) {
-            return .Join;
+        if (eql(u8, str, "print")) {
+            return .Print;
         }
 
         return .Unknown;
@@ -39,10 +38,13 @@ fn help() void {
     std.log.info("parse <path to .dfa file> <?output>", .{});
     std.log.info("Validates the dfa structure and outputs a .bdfa file.\n", .{});
 
-    std.log.info("Execute <path to .bdfa> [<string> | -f <input file>]", .{});
+    std.log.info("print <path to .bdfa>", .{});
+    std.log.info("Reads a .bdfa file and prints it's data.\n", .{});
+
+    std.log.info("jxecute <path to .bdfa> [<string> | -f <input file>]", .{});
     std.log.info("Executes a .bdfa and outputs if it's valid or not.\n", .{});
 
-    std.log.info("Join <path to .bdfa 1> <path to .bdfa 2>", .{});
+    std.log.info("join <path to .bdfa 1> <path to .bdfa 2>", .{});
     std.log.info("Executions a UNION operation in 2 different dfa\n", .{});
 }
 
@@ -63,12 +65,23 @@ pub fn main(init: std.process.Init) !void {
     if (args.next()) |arg| switch (Commands.parse(arg)) {
         .Parse => {
             const path = args.next() orelse {
-                std.log.info("parse <path to .dfa file>", .{});
+                std.log.info("parse <path to .dfa file> [<output>]", .{});
                 std.log.err("Parse command must contain a path to a .dfa file", .{});
-                return;
+                return error.IncompleteCommand;
             };
 
-            try DFA.parse(io, alloc, path);
+            const name = args.next() orelse  "out.bdfa";
+
+            try DFA.parse(io, alloc, path, name);
+        },
+        .Print => {
+            const path = args.next() orelse {
+                std.log.info("print <path to .dfa file>", .{});
+                std.log.err("print command must have a path to a .dfa file", .{});
+                return error.IncompleteCommand;
+            };
+
+            try DFA.print(io, alloc, path);
         },
         .Unknown => {
             help();

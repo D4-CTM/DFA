@@ -65,8 +65,6 @@ const TransitionTable = struct {
             const oldPos = targetRow * cols;
             const newPos = targetRow * newCols;
 
-            std.log.debug("Moving: {d} -> {d}", .{oldPos, oldPos + cols});
-            std.log.debug("To: {d} -> {d}", .{newPos, newPos + cols});
             std.mem.copyBackwards(usize, this.data[oldPos..(oldPos + cols)], this.data[newPos..(newPos + cols)]);
         }
 
@@ -78,12 +76,12 @@ const TransitionTable = struct {
     }
 
     pub fn addTransition(this: *TransitionTable, row: usize, col: usize, data: usize) !void {
-        if (row >= this.rows) {
+        if (row > this.rows) {
             std.log.err("Invalid row [{d}]. Current row len: {d}", .{row, this.rows});
             return error.InvalidRow;
         }
 
-        if (col >= this.cols) {
+        if (col > this.cols) {
             std.log.err("Invalid col [{d}]. Current col len: {d}", .{col, this.cols});
             return error.InvalidColumn;
         }
@@ -93,12 +91,12 @@ const TransitionTable = struct {
     }
 
     pub fn getTransition(this: *TransitionTable, row: usize, col: usize) !usize {
-        if (row >= this.rows) {
+        if (row > this.rows) {
             std.log.err("Invalid row [{d}]. Current row len: {d}", .{row, this.rows});
             return error.InvalidRow;
         }
 
-        if (col >= this.cols) {
+        if (col > this.cols) {
             std.log.err("Invalid col [{d}]. Current col len: {d}", .{col, this.cols});
             return error.InvalidColumn;
         }
@@ -166,7 +164,6 @@ pub const FormalDFA = struct {
         }
 
         try this.alphabet.put(alph);
-        std.log.debug("Adding alph element: {c}", .{alph});
         try this.transitions.addCol();
 
         return this.alphabet.len - 1;
@@ -178,7 +175,6 @@ pub const FormalDFA = struct {
         }
 
         try this.nodeNames.put(name);
-        std.log.debug("Adding node: {s}", .{name});
         try this.transitions.addRow();
 
         return this.nodeNames.len - 1;
@@ -190,7 +186,7 @@ pub const FormalDFA = struct {
     }
 
     pub fn addTransition(this: *FormalDFA, nodeA: usize, nodeB: usize, alph: usize) !void {
-        try this.transitions.addTransition(nodeA, alph, nodeB);
+        try this.transitions.addTransition(nodeA, nodeB, alph);
     }
 
     pub fn sliceNodes(this: *FormalDFA) ?[][]u8 {
@@ -226,12 +222,68 @@ pub const FormalDFA = struct {
         } else std.log.warn("No final nodes found", .{});
 
         if (this.transitions.isValid()) {
-            std.log.debug("TransitionTable:", .{});
+            std.log.info("Transitions:", .{});
             for (0..this.transitions.rows) |rowIdx| {
-                std.log.debug("Printing Transition table row #{d} data", .{rowIdx});
                 logIntArr("Data", try this.transitions.getRow(rowIdx));
             }
         } else std.log.warn("Invalid transition table. Missing transitions", .{});
+    }
+
+    /// File format
+    /// 1. NodeNames : usize -> [usize -> []u8]
+    /// 2. Alphabet : usize -> [u8]
+    /// 3. InitialNode : bool (-> usize)
+    /// 4. FinalNode : bool (-> usize -> [usize])
+    /// 5. transitions : [usize]
+    ///
+    /// The `[usize -> []u8]` is used for storing strings.
+    /// Transitions are saved directly cause the nodeNames.len and 
+    /// alphabet.len are the rows and columns, respectively.
+    pub fn writeTo(this: *FormalDFA, w: *std.Io.Writer) !void {
+        if (!this.transitions.isValid()) {
+            std.log.err("Not every node has a transition", .{});
+            return error.InvalidTransitions;
+        }
+
+        if (this.sliceNodes()) |nodes| {
+            try w.writeInt(usize, nodes.len, .little);
+            for (nodes) |node| {
+                try w.writeInt(usize, node.len, .little);
+                try w.writeSliceEndian(u8, node, .little);
+            }
+        } else {
+            std.log.err("Expected at least 1 node defined.", .{});
+            return error.InvalidNodeList;
+        }
+
+        if (this.sliceAlph()) |alphs| {
+            try w.writeInt(usize, alphs.len, .little);
+            try w.writeSliceEndian(u8, alphs, .little);
+        } else {
+            std.log.err("Expected at least 1 alphabet item.", .{});
+            return error.InvalidAlphabet;
+        }
+
+        if (this.initialNode) |in| {
+            try w.writeInt(u8, @intFromBool(true), .little);
+            try w.writeInt(usize, in, .little);
+        } else {
+            std.log.warn("Automaton has no initial node", .{});
+            try w.writeInt(u8, @intFromBool(false), .little);
+        }
+
+        if (this.sliceFinalNodes()) |fNodes| {
+            try w.writeInt(u8, @intFromBool(true), .little);
+            try w.writeInt(usize, fNodes.len, .little);
+            try w.writeSliceEndian(usize, fNodes, .little);
+        } else {
+            std.log.warn("Automaton has not a single final node", .{});
+            try w.writeInt(u8, @intFromBool(false), .little);
+        }
+
+        try w.writeSliceEndian(usize, this.transitions.data, .little);
+
+        try w.flush();
     }
 
     pub fn deinit(this: *FormalDFA) void {

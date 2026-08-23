@@ -3,6 +3,15 @@ const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
+/// Creates a file
+pub fn createFile(io: Io, path: []const u8) !Io.File {
+    return if (std.fs.path.isAbsolute(path))
+        try Io.Dir.createFileAbsolute(io, path, .{})
+    else
+        try Io.Dir.cwd().createFile(io, path, .{});
+}
+
+/// Opens and existing file
 pub fn openFile(io: Io, path: []const u8) !Io.File {
     return if (std.fs.path.isAbsolute(path))
         try Io.Dir.openFileAbsolute(io, path, .{})

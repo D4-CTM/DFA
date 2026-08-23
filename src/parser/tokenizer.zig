@@ -1,5 +1,5 @@
 const std = @import("std");
-const fileReader = @import("../fileReader.zig");
+const fileHelper = @import("../fileHelper.zig");
 
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
