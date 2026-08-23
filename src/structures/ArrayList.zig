@@ -37,6 +37,16 @@ pub fn ArrayList(comptime T: anytype) type {
             return .{ .alloc = alloc, .len = 0, .data = try alloc.alloc(T, initialSize) };
         }
 
+        /// This makes sure that the ArrayList is capable of supporting `n` amount of elements
+        /// this will never shrink the data but will trigger a realloc if needed.
+        pub fn ensureCapacity(this: *Self, n: usize) !void {
+            if (this.data.len <= n) {
+                return ;
+            }
+
+            this.data = this.alloc.realloc(this.data, n);
+        }
+
         pub fn put(this: *Self, item: T) !void {
             if (this.len == this.data.len) {
                 this.data = try this.alloc.realloc(this.data, this.len + 10);

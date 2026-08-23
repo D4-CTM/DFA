@@ -74,7 +74,7 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
             _ = try expectToken(try tokens.consume(), .R_PARENTHESIS);
         },
         .NAME => {
-            _ = try st.getOrPutNode(try expectTokenData(token));
+            const nodeA = try st.getOrPutNode(try expectTokenData(token));
 
             _ = try expectToken(try tokens.consume(), .DASH);
 
@@ -85,13 +85,15 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
                 return error.InvalidAlphabet;
             }
 
-            _ = try st.getOrPutAlph(data[0]);
+            const alphPos = try st.getOrPutAlph(data[0]);
 
             _ = try expectToken(try tokens.consume(), .DASH);
             _ = try expectToken(try tokens.consume(), .GREATER_THAN);
 
             const node = try expectToken(try tokens.consume(), .NAME);
-            _ = try st.getOrPutNode(try expectTokenData(node));
+            const nodeB = try st.getOrPutNode(try expectTokenData(node));
+
+            try st.addTransition(nodeA, nodeB, alphPos);
         },
         else => {
             std.log.err("Invalid token. Expected:", .{});

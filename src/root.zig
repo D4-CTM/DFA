@@ -21,6 +21,6 @@ pub fn parse(io: Io, alloc: Allocator, path: []const u8) !void {
     defer st.deinit();
 
     try lexer.parse(&tokens, &st);
-    st.print();
+    try st.print();
 }
 
