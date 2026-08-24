@@ -1,10 +1,10 @@
 const std = @import("std");
-const fileHelper = @import("../helper/files.zig");
+const MemoryHelper = @import("../helper/memory.zig");
 
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
-const eql = std.mem.eql;
+const cmp = MemoryHelper.cmp;
 const isAlphaNum = std.ascii.isAlphanumeric;
 const toLower = std.ascii.toLower;
 const isWhitespace = std.ascii.isWhitespace;
@@ -144,7 +144,7 @@ pub const Tokenizer = struct {
         }
 
         const data = this.source[iPos.pos..cPos.pos];
-        if (eql(u8, data, "FinalNodes")) {
+        if (cmp(u8, data, "FinalNodes")) {
             return Token{
                 .tType = .LITERAL_FINAL_NODES,
             };

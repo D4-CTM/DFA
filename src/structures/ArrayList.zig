@@ -1,6 +1,8 @@
 //! Simple generic arraylist implementation
 const std = @import("std");
+const MemoryHelper = @import("../helper/memory.zig");
 
+const cmp = MemoryHelper.cmp;
 const Allocator = std.mem.Allocator;
 
 fn eql(comptime T: type, a: T, b: T) bool {
@@ -13,7 +15,7 @@ fn eql(comptime T: type, a: T, b: T) bool {
 
     if (is_slice) {
         const Child = info.pointer.child;
-        if (std.mem.eql(Child, a, b)) {
+        if (cmp(Child, a, b)) {
             return true;
         }
     } else {

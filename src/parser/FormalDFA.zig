@@ -2,6 +2,9 @@
 const std = @import("std");
 const BDFA = @import("../runner/BinaryDFA.zig");
 const ArrayList = @import("../structures/ArrayList.zig");
+const MemoryHelper = @import("../helper/memory.zig");
+
+const copyBackwards = MemoryHelper.copyBackwards;
 
 const Allocator = std.mem.Allocator;
 const BinaryDFA = BDFA.BinaryDFA;
@@ -51,7 +54,7 @@ const TransitionTable = struct {
             const oldPos = targetRow * cols;
             const newPos = targetRow * newCols;
 
-            std.mem.copyBackwards(usize, this.data[newPos..(newPos + cols)], this.data[oldPos..(oldPos + cols)]);
+            copyBackwards(usize, this.data[newPos..(newPos + cols)], this.data[oldPos..(oldPos + cols)]);
 
             this.data[newPos + cols] = EMPTY;
         }

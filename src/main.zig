@@ -1,8 +1,8 @@
 const std = @import("std");
-const Io = std.Io;
-
 const DFA = @import("DFA");
-const eql = std.mem.eql;
+
+const Io = std.Io;
+const eql = DFA.eql;
 const ArgsIter = std.process.Args.Iterator;
 
 const Commands = enum {

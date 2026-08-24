@@ -1,5 +1,5 @@
 const std = @import("std");
-const fileHelper = @import("../helper/files.zig");
+const FileHelper = @import("../helper/files.zig");
 
 const fmtAlloc = std.fmt.allocPrint;
 const Allocator = std.mem.Allocator;
@@ -172,7 +172,7 @@ pub const BinaryDFA = struct {
     }
 
     pub fn readFrom(alloc: Allocator, io: Io, path: []const u8) !BinaryDFA {
-        var file = try fileHelper.openFile(io, path);
+        var file = try FileHelper.openFile(io, path);
         defer file.close(io);
 
         var buffer: [1024]u8 = undefined;
