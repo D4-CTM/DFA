@@ -10,6 +10,7 @@ const Commands = enum {
     Print,
     Execute,
     Join,
+    Translate,
     Unknown,
 
     fn parse(str: []const u8) Commands {
@@ -29,6 +30,10 @@ const Commands = enum {
             return .Print;
         }
 
+        if (eql(u8, str, "translate")) {
+            return .Translate;
+        }
+
         return .Unknown;
     }
 };
@@ -40,6 +45,9 @@ fn help() void {
 
     std.log.info("print <archivo .bdfa>", .{});
     std.log.info("Lee un archivo .bdfa e imprime sus datos.\n", .{});
+
+    std.log.info("translate <archivo .bdfa> [<salida>]", .{});
+    std.log.info("Lee un archivo .bdfa y lo convierte en un 'Mermaid StateDiagram'.\n", .{});
 
     std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
     std.log.info("Evalúa una cadena sobre el autómata mostrando el recorrido paso a paso.\n", .{});
@@ -134,6 +142,17 @@ pub fn main(init: std.process.Init) !void {
             const name = args.next() orelse "union.bdfa";
 
             try DFA.join(io, alloc, path1, path2, name);
+        },
+        .Translate => {
+            const path = args.next() orelse {
+                std.log.info("translate <archivo .bdfa> [<salida>]", .{});
+                std.log.err("El comando necesita la ruta a un archivo .bdfa", .{});
+                return error.IncompleteCommand;
+            };
+
+            const name = args.next() orelse "diagram.mmd";
+
+            try DFA.translate(io, alloc, path, name);
         },
         .Unknown => {
             help();

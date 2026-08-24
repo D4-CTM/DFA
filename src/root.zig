@@ -67,6 +67,19 @@ pub fn execute(io: Io, alloc: Allocator, path: []const u8, str: []const u8) !voi
     }
 }
 
+pub fn translate(io: Io, alloc: Allocator, path: []const u8, out: []const u8) !void {
+    var bdfa = try BDFA.BinaryDFA.readFrom(alloc, io, path);
+    defer bdfa.deinit();
+
+    var file = try fileHelper.createFile(io, out);
+    defer file.close(io);
+    var wb: [1024 * 1024]u8 = undefined;
+    _ = &wb;
+    var writer = file.writerStreaming(io, &wb);
+
+    try bdfa.mermaid(&writer.interface);
+}
+
 pub fn print(io: Io, alloc: Allocator, path: []const u8) !void {
     var bdfa = try BDFA.BinaryDFA.readFrom(alloc, io, path);
     defer bdfa.deinit();
