@@ -1,5 +1,7 @@
 .zig-cache/
 zig-out/
+# Test directory for storing all .dfa's and .bdfa's
+dfas/
 
 **/*.dfa
 **/*.bdfa

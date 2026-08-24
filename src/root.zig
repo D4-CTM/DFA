@@ -9,6 +9,8 @@ const BDFA = @import("runner/BinaryDFA.zig");
 const std = @import("std");
 
 const Io = std.Io;
+const JoinDFA = BDFA.JoinDFA;
+const BinaryDFA = BDFA.BinaryDFA;
 const Allocator = std.mem.Allocator;
 
 pub const readFile = fileHelper.readFileContent;
@@ -24,12 +26,34 @@ pub fn parse(io: Io, alloc: Allocator, source: []u8, name: []const u8) !void {
     var out = try fileHelper.createFile(io, name);
     defer out.close(io);
 
-    var wb: [2 * 1024 * 1024]u8 = undefined;
+    var wb: [1024 * 1024]u8 = undefined;
     _ = &wb;
     var writer = out.writerStreaming(io, &wb);
 
     try st.print();
     try st.writeTo(&writer.interface);
+}
+
+pub fn join(io: Io, alloc: Allocator, path1: []const u8, path2: []const u8, name: []const u8) !void {
+    var bdfa1 = try BinaryDFA.readFrom(alloc, io, path1);
+    defer bdfa1.deinit();
+
+    var bdfa2 = try BinaryDFA.readFrom(alloc, io, path2);
+    defer bdfa2.deinit();
+
+    _= &name;
+    var joined = try JoinDFA(alloc, &bdfa1, &bdfa2);
+    defer joined.deinit();
+
+    var out = try fileHelper.createFile(io, name);
+    defer out.close(io);
+
+    var wb: [1024 * 1024]u8 = undefined;
+    _ = &wb;
+    var writer = out.writerStreaming(io, &wb);
+
+    try joined.print();
+    try joined.writeTo(&writer.interface);
 }
 
 pub fn execute(io: Io, alloc: Allocator, path: []const u8, str: []const u8) !void {

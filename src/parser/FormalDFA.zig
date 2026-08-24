@@ -1,8 +1,10 @@
 //! Table of symbols implementation
 const std = @import("std");
+const BDFA = @import("../runner/BinaryDFA.zig");
 const ArrayList = @import("../structures/ArrayList.zig");
 
 const Allocator = std.mem.Allocator;
+const BinaryDFA = BDFA.BinaryDFA;
 
 const CharArray = ArrayList.ArrayList(u8);
 const StringArray = ArrayList.ArrayList([]u8);
@@ -233,60 +235,37 @@ pub const FormalDFA = struct {
         } else std.log.warn("Invalid transition table. Missing transitions", .{});
     }
 
-    /// File format
-    /// 1. NodeNames : usize -> [usize -> []u8]
-    /// 2. Alphabet : usize -> [u8]
-    /// 3. InitialNode : usize
-    /// 4. FinalNode : bool (-> usize -> [usize])
-    /// 5. transitions : [usize]
-    ///
-    /// The `[usize -> []u8]` is used for storing strings.
-    /// Transitions are saved directly cause the nodeNames.len and 
-    /// alphabet.len are the rows and columns, respectively.
     pub fn writeTo(this: *FormalDFA, w: *std.Io.Writer) !void {
         if (!this.transitions.isValid()) {
             std.log.err("Not every node has a transition", .{});
             return error.InvalidTransitions;
         }
 
-        if (this.sliceNodes()) |nodes| {
-            try w.writeInt(usize, nodes.len, .little);
-            for (nodes) |node| {
-                try w.writeInt(usize, node.len, .little);
-                try w.writeSliceEndian(u8, node, .little);
-            }
-        } else {
+        if (this.nodeNames.len == 0) {
             std.log.err("Expected at least 1 node defined.", .{});
             return error.InvalidNodeList;
         }
 
-        if (this.sliceAlph()) |alphs| {
-            try w.writeInt(usize, alphs.len, .little);
-            try w.writeSliceEndian(u8, alphs, .little);
-        } else {
+        if (this.alphabet.len == 0) {
             std.log.err("Expected at least 1 alphabet item.", .{});
             return error.InvalidAlphabet;
         }
 
-        if (this.initialNode) |in| {
-            try w.writeInt(usize, in, .little);
-        } else {
+        if (this.initialNode == null) {
             std.log.err("Automaton has no initial node", .{});
             return error.InvalidInitialNode;
         }
 
-        if (this.sliceFinalNodes()) |fNodes| {
-            try w.writeInt(u8, @intFromBool(true), .little);
-            try w.writeInt(usize, fNodes.len, .little);
-            try w.writeSliceEndian(usize, fNodes, .little);
-        } else {
-            std.log.warn("Automaton has not a single final node", .{});
-            try w.writeInt(u8, @intFromBool(false), .little);
-        }
+        var bdfa: BinaryDFA = .{
+            .alloc = this.alloc,
+            .alphabet = this.sliceAlph().?,
+            .nodeNames = this.sliceNodes().?,
+            .finalNodes = this.sliceFinalNodes(),
+            .initialNode = this.initialNode.?,
+            .transitions = this.transitions.data,
+        };
 
-        try w.writeSliceEndian(usize, this.transitions.data, .little);
-
-        try w.flush();
+        try bdfa.writeTo(w);
     }
 
     pub fn deinit(this: *FormalDFA) void {

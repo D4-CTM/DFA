@@ -1,7 +1,9 @@
 const std = @import("std");
 const fileHelper = @import("../fileHelper.zig");
 
+const fmtAlloc = std.fmt.allocPrint;
 const Allocator = std.mem.Allocator;
+const eql = std.mem.eql;
 const Io = std.Io;
 
 fn logIntArr(title: []const u8, arr: []usize) void {
@@ -34,6 +36,82 @@ fn indexOf(comptime T: type, list: []T, item: T) ?usize {
     return null;
 }
 
+pub fn JoinDFA(alloc: Allocator, a: *BinaryDFA, b: *BinaryDFA) !BinaryDFA {
+    if (!eql(u8, a.alphabet, b.alphabet)) {
+        std.log.err("Both DFA must share the same alphabet", .{});
+        return error.AlphabetMissmatch;
+    }
+
+    const alph = try alloc.dupe(u8, a.alphabet);
+
+    var nodeNames = try alloc.alloc([]u8, a.nodeNames.len * b.nodeNames.len);
+    errdefer alloc.free(nodeNames);
+    var initialNode: ?usize = null;
+
+    const aFNLen = if (a.finalNodes) |afn| afn.len else 0;
+    const bFNLen = if (b.finalNodes) |bfn| bfn.len else 0;
+
+    const fNodesLen = (aFNLen * b.nodeNames.len) + (bFNLen * a.nodeNames.len) - (aFNLen * bFNLen);
+    var fNodes = try alloc.alloc(usize, fNodesLen);
+    errdefer alloc.free(fNodes);
+
+    var idx: usize = 0;
+    var fIdx: usize = 0;
+
+    const transactionLen = nodeNames.len * alph.len;
+    const transactions = try alloc.alloc(usize, transactionLen);
+    errdefer alloc.free(transactions);
+    var tIdx: usize = 0;
+
+    for (a.nodeNames, 0..) |aNodes, aIdx| {
+        const isAFNode = if (a.finalNodes) |aFNodes| indexOf(usize, aFNodes, aIdx) != null else false;
+        for (b.nodeNames, 0..) |bNodes, bIdx| {
+            if (aIdx == a.initialNode and bIdx == b.initialNode) initialNode = idx;
+            const isBFNode = if (b.finalNodes) |bFNodes| indexOf(usize, bFNodes, bIdx) != null else false;
+
+            nodeNames[idx] = fmtAlloc(alloc, "({s},{s})", .{ aNodes, bNodes }) catch |err| {
+                for (0..idx) |i| {
+                    alloc.free(nodeNames[i]);
+                }
+                return err;
+            };
+
+            for (alph) |alphE| {
+                std.log.debug("Creating transactions for: {c} from current node [{s}]", .{alphE, nodeNames[idx]});
+                const aTrans = try a.getTransation(aIdx, alphE);
+                const bTrans = try b.getTransation(bIdx, alphE);
+
+
+                const nodeIdx = (aTrans * b.nodeNames.len) + bTrans;
+                transactions[tIdx] = nodeIdx;
+                tIdx += 1;
+            }
+
+            if (isAFNode or isBFNode) {
+                fNodes[fIdx] = idx;
+                fIdx += 1;
+            }
+            idx += 1;
+        }
+    }
+    errdefer for (0..nodeNames.len) |i| alloc.free(nodeNames[i]);
+    if (initialNode == null) unreachable;
+    if (fIdx < fNodes.len) {
+        std.log.warn("fNodes is not filled", .{});
+        unreachable;
+    }
+
+    const bdfa: BinaryDFA = .{
+        .alloc = alloc,
+        .alphabet = alph,
+        .nodeNames = nodeNames,
+        .initialNode = initialNode.?,
+        .finalNodes = fNodes,
+        .transitions = transactions,
+    };
+    return bdfa;
+}
+
 pub const BinaryDFA = struct {
     alloc: Allocator,
 
@@ -43,11 +121,47 @@ pub const BinaryDFA = struct {
     finalNodes: ?[]usize,
     transitions: []usize,
 
+    /// File format
+    /// 1. NodeNames : usize -> [usize -> []u8]
+    /// 2. Alphabet : usize -> [u8]
+    /// 3. InitialNode : usize
+    /// 4. FinalNode : bool (-> usize -> [usize])
+    /// 5. transitions : [usize]
+    ///
+    /// The `[usize -> []u8]` is used for storing strings.
+    /// Transitions are saved directly cause the nodeNames.len and
+    /// alphabet.len are the rows and columns, respectively.
+    pub fn writeTo(this: *BinaryDFA, w: *std.Io.Writer) !void {
+        try w.writeInt(usize, this.nodeNames.len, .little);
+        for (this.nodeNames) |node| {
+            try w.writeInt(usize, node.len, .little);
+            try w.writeSliceEndian(u8, node, .little);
+        }
+
+        try w.writeInt(usize, this.alphabet.len, .little);
+        try w.writeSliceEndian(u8, this.alphabet, .little);
+
+        try w.writeInt(usize, this.initialNode, .little);
+
+        if (this.finalNodes) |fNodes| {
+            try w.writeInt(u8, @intFromBool(true), .little);
+            try w.writeInt(usize, fNodes.len, .little);
+            try w.writeSliceEndian(usize, fNodes, .little);
+        } else {
+            std.log.warn("Automaton has not a single final node", .{});
+            try w.writeInt(u8, @intFromBool(false), .little);
+        }
+
+        try w.writeSliceEndian(usize, this.transitions, .little);
+
+        try w.flush();
+    }
+
     pub fn readFrom(alloc: Allocator, io: Io, path: []const u8) !BinaryDFA {
         var file = try fileHelper.openFile(io, path);
         defer file.close(io);
 
-        var buffer: [2 * 1024 * 1024]u8 = undefined;
+        var buffer: [1024]u8 = undefined;
         var reader = file.readerStreaming(io, &buffer);
         var r = &reader.interface;
 
@@ -81,6 +195,14 @@ pub const BinaryDFA = struct {
             .finalNodes = finalNodes,
             .transitions = transitions,
         };
+    }
+
+    pub fn getTransation(this: *BinaryDFA, row: usize, data: u8) !usize {
+        const alph = this.alphabet;
+
+        const col = indexOf(u8, alph, data) orelse return error.InvalidAlphabetItem;
+
+        return this.transitions[(row * alph.len) + col];
     }
 
     pub fn execute(this: *BinaryDFA, input: []const u8) !bool {

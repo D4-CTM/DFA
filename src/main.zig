@@ -45,7 +45,7 @@ fn help() void {
     std.log.info("Executes a .bdfa and outputs if it's valid or not.\n", .{});
 
     std.log.info("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
-    std.log.info("Executions a UNION operation in 2 different dfa and outputs the result in a new union.bdfa\n", .{});
+    std.log.info("Executes a UNION operation in 2 different dfa and outputs the result in a new union.bdfa\n", .{});
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -115,12 +115,25 @@ pub fn main(init: std.process.Init) !void {
 
             try DFA.execute(io, alloc, path, str);
         },
+        .Join => {
+            const path1 = args.next() orelse {
+                std.log.err("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
+                std.log.err("Missing path to first bdfa", .{});
+                return error.IncompleteCommand;
+            };
+
+            const path2 = args.next() orelse {
+                std.log.err("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
+                std.log.err("Missing path to second bdfa", .{});
+                return error.IncompleteCommand;
+            };
+
+            const name = args.next() orelse "union.bdfa";
+
+            try DFA.join(io, alloc, path1, path2, name);
+        },
         .Unknown => {
             help();
-        },
-        else => {
-            std.log.warn("Not Implemented", .{});
-            return;
         },
     } else {
         help();
