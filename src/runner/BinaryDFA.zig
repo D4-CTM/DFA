@@ -1,9 +1,8 @@
 const std = @import("std");
-const fileHelper = @import("../fileHelper.zig");
+const fileHelper = @import("../helper/files.zig");
 
 const fmtAlloc = std.fmt.allocPrint;
 const Allocator = std.mem.Allocator;
-const eql = std.mem.eql;
 const Io = std.Io;
 
 fn logIntArr(title: []const u8, arr: []usize) void {
@@ -36,9 +35,33 @@ fn indexOf(comptime T: type, list: []T, item: T) ?usize {
     return null;
 }
 
+fn cmpAlphabets(a: []u8, b: []u8) bool {
+    if (a.len != b.len) return false;
+
+    for (a) |elem| if (indexOf(u8, b, elem)) |_| continue else return false;
+
+    return true;
+}
+
 pub fn JoinDFA(alloc: Allocator, a: *BinaryDFA, b: *BinaryDFA) !BinaryDFA {
-    if (!eql(u8, a.alphabet, b.alphabet)) {
-        std.log.err("Both DFA must share the same alphabet", .{});
+    var alphabetMismatch = false;
+
+    for (a.alphabet) |symbol| {
+        if (indexOf(u8, b.alphabet, symbol) == null) {
+            std.log.err("El símbolo '{c}' del autómata 1 no existe en el alfabeto del autómata 2", .{symbol});
+            alphabetMismatch = true;
+        }
+    }
+
+    for (b.alphabet) |symbol| {
+        if (indexOf(u8, a.alphabet, symbol) == null) {
+            std.log.err("El símbolo '{c}' del autómata 2 no existe en el alfabeto del autómata 1", .{symbol});
+            alphabetMismatch = true;
+        }
+    }
+
+    if (alphabetMismatch) {
+        std.log.err("Los autómatas deben compartir exactamente el mismo alfabeto", .{});
         return error.AlphabetMissmatch;
     }
 
@@ -58,9 +81,9 @@ pub fn JoinDFA(alloc: Allocator, a: *BinaryDFA, b: *BinaryDFA) !BinaryDFA {
     var idx: usize = 0;
     var fIdx: usize = 0;
 
-    const transactionLen = nodeNames.len * alph.len;
-    const transactions = try alloc.alloc(usize, transactionLen);
-    errdefer alloc.free(transactions);
+    const transitionLen = nodeNames.len * alph.len;
+    const transitions = try alloc.alloc(usize, transitionLen);
+    errdefer alloc.free(transitions);
     var tIdx: usize = 0;
 
     for (a.nodeNames, 0..) |aNodes, aIdx| {
@@ -77,13 +100,13 @@ pub fn JoinDFA(alloc: Allocator, a: *BinaryDFA, b: *BinaryDFA) !BinaryDFA {
             };
 
             for (alph) |alphE| {
-                std.log.debug("Creating transactions for: {c} from current node [{s}]", .{alphE, nodeNames[idx]});
+                std.log.debug("Creando transición para el símbolo [{c}] desde el nodo [{s}]", .{ alphE, nodeNames[idx] });
                 const aTrans = try a.getTransation(aIdx, alphE);
                 const bTrans = try b.getTransation(bIdx, alphE);
 
 
                 const nodeIdx = (aTrans * b.nodeNames.len) + bTrans;
-                transactions[tIdx] = nodeIdx;
+                transitions[tIdx] = nodeIdx;
                 tIdx += 1;
             }
 
@@ -97,7 +120,7 @@ pub fn JoinDFA(alloc: Allocator, a: *BinaryDFA, b: *BinaryDFA) !BinaryDFA {
     errdefer for (0..nodeNames.len) |i| alloc.free(nodeNames[i]);
     if (initialNode == null) unreachable;
     if (fIdx < fNodes.len) {
-        std.log.warn("fNodes is not filled", .{});
+        std.log.warn("El conjunto de estados finales no se llenó completamente", .{});
         unreachable;
     }
 
@@ -107,7 +130,7 @@ pub fn JoinDFA(alloc: Allocator, a: *BinaryDFA, b: *BinaryDFA) !BinaryDFA {
         .nodeNames = nodeNames,
         .initialNode = initialNode.?,
         .finalNodes = fNodes,
-        .transitions = transactions,
+        .transitions = transitions,
     };
     return bdfa;
 }
@@ -148,7 +171,7 @@ pub const BinaryDFA = struct {
             try w.writeInt(usize, fNodes.len, .little);
             try w.writeSliceEndian(usize, fNodes, .little);
         } else {
-            std.log.warn("Automaton has not a single final node", .{});
+            std.log.warn("El autómata no tiene ningún estado de aceptación definido", .{});
             try w.writeInt(u8, @intFromBool(false), .little);
         }
 
@@ -208,34 +231,44 @@ pub const BinaryDFA = struct {
     pub fn execute(this: *BinaryDFA, input: []const u8) !bool {
         const alph = this.alphabet;
         const fNodes = this.finalNodes orelse {
-            std.log.warn("Automaton doesn't has defined a final node.", .{});
+            std.log.warn("El autómata no tiene estados de aceptación definidos.", .{});
             return false;
         };
 
         var curNode = this.initialNode;
+        std.log.info("Inicio en: {s}", .{this.nodeNames[curNode]});
+
         for (input, 0..) |char, idx| {
             const alphIdx = indexOf(u8, alph, char) orelse {
-                std.log.err("The input has an invalid character [{c}] at index: {d}", .{ char, idx });
+                std.log.err("La cadena contiene un símbolo inválido [{c}] en la posición: {d}", .{ char, idx });
                 return error.InvalidInput;
             };
 
+            const prevNode = curNode;
             curNode = this.transitions[(curNode * alph.len) + alphIdx];
+            std.log.info("{s} -[{c}]-> {s}", .{ this.nodeNames[prevNode], char, this.nodeNames[curNode] });
         }
 
-        return indexOf(usize, fNodes, curNode) != null;
+        const accepted = indexOf(usize, fNodes, curNode) != null;
+        std.log.info("Estado final alcanzado: {s} ({s})", .{
+            this.nodeNames[curNode],
+            if (accepted) "estado de aceptación" else "estado de NO aceptación",
+        });
+
+        return accepted;
     }
 
     pub fn print(this: *BinaryDFA) !void {
-        logStrArr("Nodes", this.nodeNames);
-        logCharArr("Alphabet", this.alphabet);
+        logStrArr("Nodos", this.nodeNames);
+        logCharArr("Alfabeto", this.alphabet);
 
-        std.log.info("InitialNode: {d}", .{this.initialNode});
+        std.log.info("Estado inicial: {d}", .{this.initialNode});
 
         if (this.finalNodes) |fnds| {
-            logIntArr("Final Nodes", fnds);
-        } else std.log.warn("No final nodes found", .{});
+            logIntArr("Estados finales", fnds);
+        } else std.log.warn("No hay estados finales definidos", .{});
 
-        logIntArr("Transitions", this.transitions);
+        logIntArr("Transiciones", this.transitions);
     }
 
     pub fn deinit(this: *BinaryDFA) void {

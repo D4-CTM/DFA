@@ -1,6 +1,6 @@
 //! Collection of helper methods + data structures used 
 //! through out the project
-const fileHelper = @import("fileHelper.zig");
+const fileHelper = @import("helper/files.zig");
 const tokenizer = @import("parser/tokenizer.zig");
 const lexer = @import("parser/lexer.zig");
 const FDFA = @import("parser/FormalDFA.zig");
@@ -23,6 +23,8 @@ pub fn parse(io: Io, alloc: Allocator, source: []u8, name: []const u8) !void {
 
     try lexer.parse(&tokens, &st);
 
+    try st.validate();
+
     var out = try fileHelper.createFile(io, name);
     defer out.close(io);
 
@@ -30,7 +32,6 @@ pub fn parse(io: Io, alloc: Allocator, source: []u8, name: []const u8) !void {
     _ = &wb;
     var writer = out.writerStreaming(io, &wb);
 
-    try st.print();
     try st.writeTo(&writer.interface);
 }
 
@@ -41,7 +42,6 @@ pub fn join(io: Io, alloc: Allocator, path1: []const u8, path2: []const u8, name
     var bdfa2 = try BinaryDFA.readFrom(alloc, io, path2);
     defer bdfa2.deinit();
 
-    _= &name;
     var joined = try JoinDFA(alloc, &bdfa1, &bdfa2);
     defer joined.deinit();
 
@@ -61,9 +61,9 @@ pub fn execute(io: Io, alloc: Allocator, path: []const u8, str: []const u8) !voi
     defer bdfa.deinit();
 
     if (try bdfa.execute(str)) {
-        std.log.info("Valid input.", .{});
+        std.log.info("Cadena aceptada por el autómata.", .{});
     } else {
-        std.log.warn("Invalid input", .{});
+        std.log.warn("Cadena rechazada por el autómata.", .{});
     }
 }
 

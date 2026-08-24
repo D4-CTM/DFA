@@ -90,7 +90,7 @@ pub fn ArrayList(comptime T: type) type {
         }
 
         pub fn getByIndex(this: *Self, idx: usize) !T {
-            if (this.len < idx) return error.OutOfBounds;
+            if (idx >= this.len) return error.OutOfBounds;
 
             return this.data[idx];
         }

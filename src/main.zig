@@ -34,18 +34,18 @@ const Commands = enum {
 };
 
 fn help() void {
-    std.log.info("Commands:", .{});
-    std.log.info("parse <path to .dfa file> <?output>", .{});
-    std.log.info("Validates the dfa structure and outputs a .bdfa file.\n", .{});
+    std.log.info("Comandos:", .{});
+    std.log.info("parse <archivo .dfa> [<salida>]", .{});
+    std.log.info("Valida la estructura del autómata y genera un archivo .bdfa.\n", .{});
 
-    std.log.info("print <path to .bdfa>", .{});
-    std.log.info("Reads a .bdfa file and prints it's data.\n", .{});
+    std.log.info("print <archivo .bdfa>", .{});
+    std.log.info("Lee un archivo .bdfa e imprime sus datos.\n", .{});
 
-    std.log.info("execute <path to .bdfa> [<string> | -f <input file>]", .{});
-    std.log.info("Executes a .bdfa and outputs if it's valid or not.\n", .{});
+    std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
+    std.log.info("Evalúa una cadena sobre el autómata mostrando el recorrido paso a paso.\n", .{});
 
-    std.log.info("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
-    std.log.info("Executes a UNION operation in 2 different dfa and outputs the result in a new union.bdfa\n", .{});
+    std.log.info("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>]", .{});
+    std.log.info("Realiza la operación UNIÓN entre dos autómatas y guarda el resultado en un nuevo archivo .bdfa\n", .{});
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -65,8 +65,8 @@ pub fn main(init: std.process.Init) !void {
     if (args.next()) |arg| switch (Commands.parse(arg)) {
         .Parse => {
             const path = args.next() orelse {
-                std.log.info("parse <path to .dfa file> [<output>]", .{});
-                std.log.err("Parse command must have a path to a .dfa file", .{});
+                std.log.info("parse <archivo .dfa> [<salida>]", .{});
+                std.log.err("El comando parse necesita la ruta a un archivo .dfa", .{});
                 return error.IncompleteCommand;
             };
 
@@ -79,8 +79,8 @@ pub fn main(init: std.process.Init) !void {
         },
         .Print => {
             const path = args.next() orelse {
-                std.log.info("print <path to .dfa file>", .{});
-                std.log.err("print command must have a path to a .dfa file", .{});
+                std.log.info("print <archivo .bdfa>", .{});
+                std.log.err("El comando print necesita la ruta a un archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 
@@ -88,43 +88,46 @@ pub fn main(init: std.process.Init) !void {
         },
         .Execute => {
             const path = args.next() orelse {
-                std.log.info("execute <path to .bdfa> [<string> | -f <input file>]", .{});
-                std.log.err("Execute command must have a path to a .dfa file", .{});
+                std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
+                std.log.err("El comando execute necesita la ruta a un archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 
             const str = args.next() orelse {
-                std.log.info("execute <path to .bdfa> [<string> | -f <input file>]", .{});
-                std.log.err("Execute command expects a raw string or a file input", .{});
+                std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
+                std.log.err("El comando execute espera una cadena o un archivo de entrada (-f)", .{});
                 return error.IncompleteCommand;
             };
 
+            var input: []const u8 = str;
+            var fileData: ?[]u8 = null;
+            defer {
+                if (fileData) |data| alloc.free(data);
+            }
+
             if (eql(u8, str, "-f")) {
                 const contentPath = args.next() orelse {
-                    std.log.info("execute <path to .bdfa> -f <input file>", .{});
-                    std.log.err("Expected file path", .{});
+                    std.log.info("execute <archivo .bdfa> -f <archivo de entrada>", .{});
+                    std.log.err("Se esperaba la ruta al archivo de entrada", .{});
                     return error.IncompleteCommand;
                 };
 
-                const fileData = try DFA.readFile(io, alloc, contentPath);
-                defer alloc.free(fileData);
-
-                try DFA.execute(io, alloc, path, fileData);
-                return;
+                fileData = try DFA.readFile(io, alloc, contentPath);
+                input = fileData.?;
             }
 
-            try DFA.execute(io, alloc, path, str);
+            try DFA.execute(io, alloc, path, input);
         },
         .Join => {
             const path1 = args.next() orelse {
-                std.log.err("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
-                std.log.err("Missing path to first bdfa", .{});
+                std.log.err("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>]", .{});
+                std.log.err("Falta la ruta al primer archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 
             const path2 = args.next() orelse {
-                std.log.err("join <path to .bdfa 1> <path to .bdfa 2> <?output>", .{});
-                std.log.err("Missing path to second bdfa", .{});
+                std.log.err("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>]", .{});
+                std.log.err("Falta la ruta al segundo archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 

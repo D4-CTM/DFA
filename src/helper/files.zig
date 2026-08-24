@@ -1,4 +1,4 @@
-//! Helper methods to open and read files.
+//! Helper methods to open, create and read files.
 const std = @import("std");
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -23,7 +23,7 @@ pub fn openFile(io: Io, path: []const u8) !Io.File {
 /// Returns allocated file content. Remember to free memory
 pub fn readFileContent(io: Io, alloc: Allocator, path: []const u8) ![]u8 {
     var file = openFile(io, path) catch |err| {
-        std.log.err("Unable to open file: {s}", .{ path });
+        std.log.err("No se pudo abrir el archivo: {s}", .{ path });
         return err;
     };
     defer file.close(io);

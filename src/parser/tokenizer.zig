@@ -1,5 +1,5 @@
 const std = @import("std");
-const fileHelper = @import("../fileHelper.zig");
+const fileHelper = @import("../helper/files.zig");
 
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
@@ -48,7 +48,7 @@ pub const Token = struct {
         std.log.debug("Token: {s}", .{@tagName(this.tType)});
 
         if (this.data) |data| {
-            std.log.debug("Data: {s}\n", .{data});
+            std.log.debug("Datos: {s}\n", .{data});
         }
     }
 };
@@ -137,7 +137,7 @@ pub const Tokenizer = struct {
             cPos.movePos();
 
             const tType = TokenType.identify(this.source[iPos.pos]) catch |err| {
-                std.log.err("Unexpected token [{c}] found at line {d} in column {d}", .{ this.source[iPos.pos], iPos.line, iPos.col });
+                std.log.err("Símbolo inesperado [{c}] en la línea {d}, columna {d}", .{ this.source[iPos.pos], iPos.line, iPos.col });
                 return err;
             };
             return Token{ .tType = tType };

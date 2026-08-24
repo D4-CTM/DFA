@@ -10,12 +10,12 @@ const FormalDFA = FDFA.FormalDFA;
 
 fn expectToken(token: ?Token, tType: TokenType) !Token {
     if (token == null) {
-        std.log.err("Invalid end of file, expected a [{s}] token", .{@tagName(tType)});
+        std.log.err("Fin de archivo inesperado, se esperaba un token [{s}]", .{@tagName(tType)});
         return error.UnexpectedToken;
     }
 
     if (token.?.tType != tType) {
-        std.log.err("Expecting [{s}] token instead of: [{s}]", .{ @tagName(tType), @tagName(token.?.tType) });
+        std.log.err("Se esperaba el token [{s}] en lugar de: [{s}]", .{ @tagName(tType), @tagName(token.?.tType) });
         return error.UnexpectedToken;
     }
 
@@ -29,7 +29,7 @@ pub fn expectTokenData(token: Token) ![]u8 {
     if (token.data) |data| {
         return data;
     } else {
-        std.log.err("Token.NAME must contain data of set name", .{});
+        std.log.err("El token NAME debe contener el nombre de un estado", .{});
         return error.InvalidNullPointer;
     }
 }
@@ -53,7 +53,7 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
     while (try tokens.consume()) |token| switch (token.tType) {
         .DASH => {
             if (st.initialNode != null) {
-                std.log.err("An initial node is already defined, there cannot be multple nodes.", .{});
+                std.log.err("Ya existe un estado inicial definido, no puede haber otro.", .{});
                 return error.MultipleInitialNodes;
             }
             _ = try expectToken(try tokens.consume(), .GREATER_THAN);
@@ -63,8 +63,8 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
         },
         .LITERAL_FINAL_NODES => {
             if (st.finalNodes.len > 0) {
-                std.log.err("Final nodes where already defined.", .{});
-                return error.MultipleInitialNodes;
+                std.log.err("Los estados finales ya fueron definidos.", .{});
+                return error.MultipleFinalNodeDefinitions;
             }
             _ = try expectToken(try tokens.consume(), .COLON);
             _ = try expectToken(try tokens.consume(), .L_PARENTHESIS);
@@ -81,7 +81,7 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
             const alph = try expectToken(try tokens.consume(), .NAME);
             const data = try expectTokenData(alph);
             if (data.len > 1) {
-                std.log.err("Invalid alphabet item [{s}], expected a single char item.", .{data});
+                std.log.err("Símbolo de alfabeto inválido [{s}], se esperaba un solo carácter.", .{data});
                 return error.InvalidAlphabet;
             }
 
@@ -96,7 +96,7 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
             try st.addTransition(nodeA, nodeB, alphPos);
         },
         else => {
-            std.log.err("Invalid token. Expected:", .{});
+            std.log.err("Token inválido. Se esperaba:", .{});
             std.log.err("\t\"FinalNodes: ([NodeLabel])\"", .{});
             std.log.err("\t\"-> [InitialNode]\"", .{});
             std.log.err("\t\"[NodeLabel] - [AlphabetItem] -> [NodeLabel]\"", .{});

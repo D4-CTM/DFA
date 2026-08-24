@@ -10,31 +10,9 @@ const CharArray = ArrayList.ArrayList(u8);
 const StringArray = ArrayList.ArrayList([]u8);
 const NumericArray = ArrayList.ArrayList(usize);
 
-fn logIntArr(title: []const u8, arr: []usize) void {
-    std.log.info("{s}: [", .{title});
-    for (arr) |data| {
-        std.log.info("\t{d},", .{data});
-    }
-    std.log.info("]", .{});
-}
-
-fn logStrArr(title: []const u8, arr: [][]u8) void {
-    std.log.info("{s}: [", .{title});
-    for (arr) |data| {
-        std.log.info("\t{s},", .{data});
-    }
-    std.log.info("]", .{});
-}
-
-fn logCharArr(title: []const u8, arr: []u8) void {
-    std.log.info("{s}: [", .{title});
-    for (arr) |data| {
-        std.log.info("\t{c},", .{data});
-    }
-    std.log.info("]", .{});
-}
-
 const TransitionTable = struct {
+    pub const EMPTY: usize = std.math.maxInt(usize);
+
     alloc: Allocator,
 
     data: []usize,
@@ -47,14 +25,19 @@ const TransitionTable = struct {
         const data = try alloc.alloc(usize, capacity);
         errdefer alloc.free(data);
 
+        for (data) |*cell| cell.* = EMPTY;
+
         return .{ .alloc = alloc, .data = data };
     }
 
     pub fn addRow(this: *TransitionTable) !void {
         this.data = try this.alloc.realloc(this.data, ((this.rows + 1) * this.cols));
 
+        const newRowStart = this.rows * this.cols;
+        for (this.data[newRowStart..]) |*cell| cell.* = EMPTY;
+
         this.rows += 1;
-        std.log.debug("Data capacity: {d}", .{ this.data.len });
+        std.log.debug("Capacidad de datos: {d}", .{ this.data.len });
     }
 
     pub fn addCol(this: *TransitionTable) !void {
@@ -69,10 +52,12 @@ const TransitionTable = struct {
             const newPos = targetRow * newCols;
 
             std.mem.copyBackwards(usize, this.data[newPos..(newPos + cols)], this.data[oldPos..(oldPos + cols)]);
+
+            this.data[newPos + cols] = EMPTY;
         }
 
         this.cols += 1;
-        std.log.debug("Data capacity: {d}", .{ this.data.len });
+        std.log.debug("Capacidad de datos: {d}", .{ this.data.len });
     }
 
     pub fn tableCapcity(this: *TransitionTable) usize {
@@ -80,30 +65,36 @@ const TransitionTable = struct {
     }
 
     pub fn addTransition(this: *TransitionTable, row: usize, col: usize, data: usize) !void {
-        std.log.debug("Transition: {d} -> {d} : {d}", .{row, col, data});
+        std.log.debug("Transición: fila {d}, columna {d}, destino {d}", .{row, col, data});
         if (row >= this.rows) {
-            std.log.err("Invalid row [{d}]. Current row len: {d}", .{row, this.rows});
+            std.log.err("Fila inválida [{d}]. Filas actuales: {d}", .{row, this.rows});
             return error.InvalidRow;
         }
 
         if (col >= this.cols) {
-            std.log.err("Invalid col [{d}]. Current col len: {d}", .{col, this.cols});
+            std.log.err("Columna inválida [{d}]. Columnas actuales: {d}", .{col, this.cols});
             return error.InvalidColumn;
         }
 
-        this.data[(row * this.cols) + col] = data;
+        const pos = (row * this.cols) + col;
+        if (this.data[pos] != EMPTY) {
+            std.log.err("Transición duplicada en la fila [{d}], columna [{d}]", .{ row, col });
+            return error.DuplicateTransition;
+        }
+
+        this.data[pos] = data;
         this.itemCount += 1;
-        std.log.debug("Created succesfully", .{});
+        std.log.debug("Transición creada correctamente", .{});
     }
 
     pub fn getTransition(this: *TransitionTable, row: usize, col: usize) !usize {
-        if (row > this.rows) {
-            std.log.err("Invalid row [{d}]. Current row len: {d}", .{row, this.rows});
+        if (row >= this.rows) {
+            std.log.err("Fila inválida [{d}]. Filas actuales: {d}", .{row, this.rows});
             return error.InvalidRow;
         }
 
-        if (col > this.cols) {
-            std.log.err("Invalid col [{d}]. Current col len: {d}", .{col, this.cols});
+        if (col >= this.cols) {
+            std.log.err("Columna inválida [{d}]. Columnas actuales: {d}", .{col, this.cols});
             return error.InvalidColumn;
         }
 
@@ -112,7 +103,7 @@ const TransitionTable = struct {
 
     pub fn getRow(this: *TransitionTable, row: usize) ![]usize {
         if (row >= this.rows) {
-            std.log.err("Invalid row [{d}]. Current row len: {d}", .{row, this.rows});
+            std.log.err("Fila inválida [{d}]. Filas actuales: {d}", .{row, this.rows});
             return error.InvalidRow;
         }
 
@@ -192,7 +183,19 @@ pub const FormalDFA = struct {
     }
 
     pub fn addTransition(this: *FormalDFA, nodeA: usize, nodeB: usize, alph: usize) !void {
-        try this.transitions.addTransition(nodeA, alph, nodeB);
+        this.transitions.addTransition(nodeA, alph, nodeB) catch |err| {
+            if (err == error.DuplicateTransition) {
+                const prev = this.transitions.data[(nodeA * this.transitions.cols) + alph];
+                std.log.err("No-determinismo: el estado '{s}' ya tiene una transición con el símbolo '{c}' hacia '{s}', no se puede redefinir hacia '{s}'", .{
+                    this.nodeNames.data[nodeA],
+                    this.alphabet.data[alph],
+                    this.nodeNames.data[prev],
+                    this.nodeNames.data[nodeB],
+                });
+            }
+
+            return err;
+        };
     }
 
     pub fn sliceNodes(this: *FormalDFA) ?[][]u8 {
@@ -210,51 +213,40 @@ pub const FormalDFA = struct {
         return this.alphabet.data[0..this.alphabet.len];
     }
 
-    pub fn print(this: *FormalDFA) !void {
-        if (this.sliceNodes()) |nodes| {
-            logStrArr("Nodes", nodes);
-        } else std.log.warn("No nodes found", .{});
-
-        if (this.sliceAlph()) |alph| {
-            logCharArr("Alphabet", alph);
-        } else std.log.warn("No alphabet found", .{});
-
-        if (this.initialNode) |in| {
-            std.log.info("InitialNode: {d}", .{in});
-        } else std.log.warn("No initial node found", .{});
-
-        if (this.sliceFinalNodes()) |fnds| {
-            logIntArr("Final Nodes", fnds);
-        } else std.log.warn("No final nodes found", .{});
-
-        if (this.transitions.isValid()) {
-            std.log.info("Transitions:", .{});
-            for (0..this.transitions.rows) |rowIdx| {
-                logIntArr("Data", try this.transitions.getRow(rowIdx));
-            }
-        } else std.log.warn("Invalid transition table. Missing transitions", .{});
-    }
-
-    pub fn writeTo(this: *FormalDFA, w: *std.Io.Writer) !void {
-        if (!this.transitions.isValid()) {
-            std.log.err("Not every node has a transition", .{});
-            return error.InvalidTransitions;
-        }
-
+    pub fn validate(this: *FormalDFA) !void {
         if (this.nodeNames.len == 0) {
-            std.log.err("Expected at least 1 node defined.", .{});
+            std.log.err("El autómata debe definir al menos un estado.", .{});
             return error.InvalidNodeList;
         }
 
         if (this.alphabet.len == 0) {
-            std.log.err("Expected at least 1 alphabet item.", .{});
+            std.log.err("El autómata debe definir al menos un símbolo en el alfabeto.", .{});
             return error.InvalidAlphabet;
         }
 
         if (this.initialNode == null) {
-            std.log.err("Automaton has no initial node", .{});
+            std.log.err("El autómata no tiene estado inicial definido.", .{});
             return error.InvalidInitialNode;
         }
+
+        var missing = false;
+        for (0..this.transitions.rows) |row| {
+            for (0..this.transitions.cols) |col| {
+                if (this.transitions.data[(row * this.transitions.cols) + col] != TransitionTable.EMPTY) continue;
+
+                std.log.err("El estado '{s}' carece de transición para el símbolo '{c}'", .{
+                    this.nodeNames.data[row],
+                    this.alphabet.data[col],
+                });
+                missing = true;
+            }
+        }
+
+        if (missing) return error.InvalidTransitions;
+    }
+
+    pub fn writeTo(this: *FormalDFA, w: *std.Io.Writer) !void {
+        try this.validate();
 
         var bdfa: BinaryDFA = .{
             .alloc = this.alloc,
@@ -265,6 +257,7 @@ pub const FormalDFA = struct {
             .transitions = this.transitions.data,
         };
 
+        try bdfa.print();
         try bdfa.writeTo(w);
     }
 
