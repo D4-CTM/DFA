@@ -8,14 +8,16 @@ const Token = tokenizer.Token;
 
 const FormalDFA = FDFA.FormalDFA;
 
-fn expectToken(token: ?Token, tType: TokenType) !Token {
+fn expectToken(tokens: *Tokenizer, tType: TokenType) !Token {
+    const oldPos = tokens.pos;
+    const token = try tokens.consume();
     if (token == null) {
-        std.log.err("Fin de archivo inesperado, se esperaba un token [{s}]", .{@tagName(tType)});
+        std.log.err("Fin de archivo inesperado, se esperaba un token [{s}] ({d}:{d})", .{@tagName(tType), oldPos.line, oldPos.col});
         return error.UnexpectedToken;
     }
 
     if (token.?.tType != tType) {
-        std.log.err("Se esperaba el token [{s}] en lugar de: [{s}]", .{ @tagName(tType), @tagName(token.?.tType) });
+        std.log.err("Se esperaba el token [{s}] en lugar de: [{s}] ({d}:{d})", .{ @tagName(tType), @tagName(token.?.tType), oldPos.line, oldPos.col });
         return error.UnexpectedToken;
     }
 
@@ -35,7 +37,7 @@ pub fn expectTokenData(token: Token) ![]u8 {
 }
 
 pub fn parseFinalNodes(tokens: *Tokenizer, st: *FormalDFA) !void {
-    const token = try expectToken(try tokens.consume(), .NAME);
+    const token = try expectToken(tokens, .NAME);
     _ = try expectTokenData(token);
 
     _ = try st.getOrPutFinalNode(token.data.?);
@@ -44,7 +46,7 @@ pub fn parseFinalNodes(tokens: *Tokenizer, st: *FormalDFA) !void {
         if (peeked.tType != .COMA) break;
         try tokens.skipToken();
 
-        const name = try expectToken(try tokens.consume(), .NAME);
+        const name = try expectToken(tokens, .NAME);
         _ = try st.getOrPutFinalNode(try expectTokenData(name));
     }
 }
@@ -56,9 +58,9 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
                 std.log.err("Ya existe un estado inicial definido, no puede haber otro.", .{});
                 return error.MultipleInitialNodes;
             }
-            _ = try expectToken(try tokens.consume(), .GREATER_THAN);
+            _ = try expectToken(tokens, .GREATER_THAN);
 
-            const name = try expectToken(try tokens.consume(), .NAME);
+            const name = try expectToken(tokens, .NAME);
             st.initialNode = try st.getOrPutNode(try expectTokenData(name));
         },
         .LITERAL_FINAL_NODES => {
@@ -66,19 +68,19 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
                 std.log.err("Los estados finales ya fueron definidos.", .{});
                 return error.MultipleFinalNodeDefinitions;
             }
-            _ = try expectToken(try tokens.consume(), .COLON);
-            _ = try expectToken(try tokens.consume(), .L_PARENTHESIS);
+            _ = try expectToken(tokens, .COLON);
+            _ = try expectToken(tokens, .L_PARENTHESIS);
 
             try parseFinalNodes(tokens, st);
 
-            _ = try expectToken(try tokens.consume(), .R_PARENTHESIS);
+            _ = try expectToken(tokens, .R_PARENTHESIS);
         },
         .NAME => {
             const nodeA = try st.getOrPutNode(try expectTokenData(token));
 
-            _ = try expectToken(try tokens.consume(), .DASH);
+            _ = try expectToken(tokens, .DASH);
 
-            const alph = try expectToken(try tokens.consume(), .NAME);
+            const alph = try expectToken(tokens, .NAME);
             const data = try expectTokenData(alph);
             if (data.len > 1) {
                 std.log.err("Símbolo de alfabeto inválido [{s}], se esperaba un solo carácter.", .{data});
@@ -87,10 +89,10 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
 
             const alphPos = try st.getOrPutAlph(data[0]);
 
-            _ = try expectToken(try tokens.consume(), .DASH);
-            _ = try expectToken(try tokens.consume(), .GREATER_THAN);
+            _ = try expectToken(tokens, .DASH);
+            _ = try expectToken(tokens, .GREATER_THAN);
 
-            const node = try expectToken(try tokens.consume(), .NAME);
+            const node = try expectToken(tokens, .NAME);
             const nodeB = try st.getOrPutNode(try expectTokenData(node));
 
             try st.addTransition(nodeA, nodeB, alphPos);

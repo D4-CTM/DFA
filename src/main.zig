@@ -49,10 +49,10 @@ fn help() void {
     std.log.info("translate <archivo .bdfa> [<salida>]", .{});
     std.log.info("Lee un archivo .bdfa y lo convierte en un 'Mermaid StateDiagram'.\n", .{});
 
-    std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
+    std.log.info("execute <archivo .bdfa> <cadena>", .{});
     std.log.info("Evalúa una cadena sobre el autómata mostrando el recorrido paso a paso.\n", .{});
 
-    std.log.info("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>]", .{});
+    std.log.info("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>] [--execute <cadena>]", .{});
     std.log.info("Realiza la operación UNIÓN entre dos autómatas y guarda el resultado en un nuevo archivo .bdfa\n", .{});
 }
 
@@ -96,52 +96,49 @@ pub fn main(init: std.process.Init) !void {
         },
         .Execute => {
             const path = args.next() orelse {
-                std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
+                std.log.info("execute <archivo .bdfa> <cadena>", .{});
                 std.log.err("El comando execute necesita la ruta a un archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 
             const str = args.next() orelse {
-                std.log.info("execute <archivo .bdfa> [<cadena> | -f <archivo de entrada>]", .{});
-                std.log.err("El comando execute espera una cadena o un archivo de entrada (-f)", .{});
+                std.log.info("execute <archivo .bdfa> <cadena>", .{});
+                std.log.err("El comando execute espera una cadena", .{});
                 return error.IncompleteCommand;
             };
 
-            var input: []const u8 = str;
-            var fileData: ?[]u8 = null;
-            defer {
-                if (fileData) |data| alloc.free(data);
-            }
-
-            if (eql(u8, str, "-f")) {
-                const contentPath = args.next() orelse {
-                    std.log.info("execute <archivo .bdfa> -f <archivo de entrada>", .{});
-                    std.log.err("Se esperaba la ruta al archivo de entrada", .{});
-                    return error.IncompleteCommand;
-                };
-
-                fileData = try DFA.readFile(io, alloc, contentPath);
-                input = fileData.?;
-            }
-
-            try DFA.execute(io, alloc, path, input);
+            try DFA.execute(io, alloc, path, str);
         },
         .Join => {
             const path1 = args.next() orelse {
-                std.log.err("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>]", .{});
+                std.log.err("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>] [--execute <cadena>]", .{});
                 std.log.err("Falta la ruta al primer archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 
             const path2 = args.next() orelse {
-                std.log.err("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>]", .{});
+                std.log.err("join <archivo .bdfa 1> <archivo .bdfa 2> [<salida>] [--execute <cadena>]", .{});
                 std.log.err("Falta la ruta al segundo archivo .bdfa", .{});
                 return error.IncompleteCommand;
             };
 
-            const name = args.next() orelse "union.bdfa";
+            var outName: []const u8 = "union.bdfa";
+            var execute: ?[]const u8 = null;
+            const nxtArg = args.next();
 
-            try DFA.join(io, alloc, path1, path2, name);
+            if (nxtArg) |exists| out: {
+                if (eql(u8, exists, "--execute")) {
+                    execute = args.next() orelse "";
+                    break :out;
+                }
+
+                outName = exists;
+                const next = args.next() orelse break :out;
+                if (eql(u8, next, "--execute"))
+                    execute = args.next() orelse "";
+            }
+
+            try DFA.join(io, alloc, path1, path2, outName, execute);
         },
         .Translate => {
             const path = args.next() orelse {

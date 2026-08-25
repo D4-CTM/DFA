@@ -38,7 +38,7 @@ pub fn parse(io: Io, alloc: Allocator, source: []u8, name: []const u8) !void {
     try st.writeTo(&writer.interface);
 }
 
-pub fn join(io: Io, alloc: Allocator, path1: []const u8, path2: []const u8, name: []const u8) !void {
+pub fn join(io: Io, alloc: Allocator, path1: []const u8, path2: []const u8, name: []const u8, exec: ?[]const u8) !void {
     var bdfa1 = try BinaryDFA.readFrom(alloc, io, path1);
     defer bdfa1.deinit();
 
@@ -55,8 +55,20 @@ pub fn join(io: Io, alloc: Allocator, path1: []const u8, path2: []const u8, name
     _ = &wb;
     var writer = out.writerStreaming(io, &wb);
 
+    std.log.info("== Automata union creado ==", .{});
     try joined.print();
     try joined.writeTo(&writer.interface);
+
+    if (exec) |str| {
+        std.log.info("=== Ejecutando Automata #1 [{s}] ===", .{path1});
+        std.log.info("La cadena ha sido {s} por el automata #1\n", .{if (try bdfa1.execute(str)) "aceptada" else "rechazada"});
+
+        std.log.info("=== Ejecutando Automata #2 [{s}] ===", .{path2});
+        std.log.info("La cadena ha sido {s} por el automata #2\n", .{if (try bdfa2.execute(str)) "aceptada" else "rechazada"});
+
+        std.log.info("=== Ejecutando Automata Union [{s}] ===", .{name});
+        std.log.info("La cadena ha sido {s} por el automata union\n", .{if (try joined.execute(str)) "aceptada" else "rechazada"});
+    }
 }
 
 pub fn execute(io: Io, alloc: Allocator, path: []const u8, str: []const u8) !void {

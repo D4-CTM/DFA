@@ -98,12 +98,11 @@ Converts a `.bdfa` automaton into a Mermaid `StateDiagram`, written to `<output>
 ### execute
 
 ```sh
-DFA execute <file.bdfa> [<string> | -f <input file>]
+DFA execute <file.bdfa> <string>
 ```
 
 Evaluates an input string over the automaton, logging the traversal step by step
-plus the final accept/reject verdict. With `-f`, the string is read from a file
-instead of the command line.
+plus the final accept/reject verdict.
 
 ### join
 
@@ -128,9 +127,6 @@ DFA parse dfas/test_b.dfa b.bdfa
 
 # Run the string "101" through it, step by step
 DFA execute a.bdfa 101
-
-# ... or read the string from a file
-DFA execute a.bdfa -f input.txt
 
 # Union of both sample automata into union.bdfa
 DFA join a.bdfa b.bdfa
