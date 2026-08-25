@@ -374,7 +374,7 @@ pub const BinaryDFA = struct {
                 try writeRepeat(&lw, ' ', width - dest.len);
             }
 
-            std.log.info("{s}\n", .{lw.buffered()});
+            std.log.info("{s}", .{lw.buffered()});
         }
     }
 
