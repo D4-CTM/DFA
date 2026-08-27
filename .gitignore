@@ -2,6 +2,7 @@
 zig-out/
 # Test directory for storing all .dfa's and .bdfa's
 dfas/
+**/*.mmd
 
 **/*.dfa
 **/*.bdfa

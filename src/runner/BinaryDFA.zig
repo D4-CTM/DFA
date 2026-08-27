@@ -250,8 +250,11 @@ pub const BinaryDFA = struct {
         };
 
         var curNode = this.initialNode;
-        std.log.info("Inicio en: {s}", .{this.nodeNames[curNode]});
+        const initialNode = this.nodeNames[curNode];
+        std.log.info("=== Iniciando ejecucion ===", .{});
 
+        std.log.info("Inicio en: {s}", .{this.nodeNames[curNode]});
+        std.log.info("δ'({s}, ε) = {s}\n", .{initialNode, initialNode});
         for (input, 0..) |char, idx| {
             const alphIdx = indexOf(u8, alph, char) orelse {
                 std.log.err("La cadena contiene un símbolo inválido [{c}] en la posición: {d}", .{ char, idx });
@@ -260,7 +263,15 @@ pub const BinaryDFA = struct {
 
             const prevNode = curNode;
             curNode = this.transitions[(curNode * alph.len) + alphIdx];
+
             std.log.info("{s} -[{c}]-> {s}", .{ this.nodeNames[prevNode], char, this.nodeNames[curNode] });
+            if (idx == 0) {
+                std.log.info("δ'({s}, {c}) = δ(δ'({s}, ε), {c}) = δ({s}, {c}) = {s}\n", .{initialNode, char, initialNode, char, initialNode, char,this.nodeNames[curNode]});
+            } else {
+                const inSlice = input[0..(idx+1)];
+                const prevSlice = input[0..(idx)];
+                std.log.info("δ'({s}, {s}) = δ(δ'({s}, {s}), {c}) = δ({s}, {c}) = {s}\n", .{ initialNode, inSlice, initialNode, prevSlice, char, this.nodeNames[prevNode], char,this.nodeNames[curNode]});
+            }
         }
 
         const accepted = indexOf(usize, fNodes, curNode) != null;
