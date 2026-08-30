@@ -12,12 +12,17 @@ fn expectToken(tokens: *Tokenizer, tType: TokenType) !Token {
     const oldPos = tokens.pos;
     const token = try tokens.consume();
     if (token == null) {
-        std.log.err("Fin de archivo inesperado, se esperaba un token [{s}] ({d}:{d})", .{@tagName(tType), oldPos.line, oldPos.col});
+        std.log.err("Fin de archivo inesperado, se esperaba un token [{s}] ({d}:{d})", .{ @tagName(tType), oldPos.line, oldPos.col });
         return error.UnexpectedToken;
     }
 
-    if (token.?.tType != tType) {
-        std.log.err("Se esperaba el token [{s}] en lugar de: [{s}] ({d}:{d})", .{ @tagName(tType), @tagName(token.?.tType), oldPos.line, oldPos.col });
+    var tkn = token.?;
+    if (tkn.tType != tType) {
+        if (tkn.isReserved()) {
+            std.log.err("Uso invalido de simbolo reservado [{s}] en: ({d}:{d}).", .{ tkn.getToken(), oldPos.line, oldPos.col });
+        } else {
+            std.log.err("Se esperaba el token [{s}] en lugar de: [{s}] ({d}:{d})", .{ @tagName(tType), @tagName(tkn.tType), oldPos.line, oldPos.col });
+        }
         return error.UnexpectedToken;
     }
 
@@ -99,9 +104,9 @@ pub fn parse(tokens: *Tokenizer, st: *FormalDFA) !void {
         },
         else => {
             std.log.err("Token inválido. Se esperaba:", .{});
-            std.log.err("\t\"FinalNodes: ([NodeLabel])\"", .{});
-            std.log.err("\t\"-> [InitialNode]\"", .{});
-            std.log.err("\t\"[NodeLabel] - [AlphabetItem] -> [NodeLabel]\"", .{});
+            std.log.err("\t* \"FinalNodes: ([NodeLabel])\"", .{});
+            std.log.err("\t* \"-> [InitialNode]\"", .{});
+            std.log.err("\t* \"[NodeLabel] - [AlphabetItem] -> [NodeLabel]\"", .{});
             return error.InvalidToken;
         },
     };

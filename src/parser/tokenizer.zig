@@ -1,12 +1,8 @@
 const std = @import("std");
 const MemoryHelper = @import("../helper/memory.zig");
 
-const Io = std.Io;
-const Allocator = std.mem.Allocator;
-
 const cmp = MemoryHelper.cmp;
 const isAlphaNum = std.ascii.isAlphanumeric;
-const toLower = std.ascii.toLower;
 const isWhitespace = std.ascii.isWhitespace;
 
 pub const TokenType = enum(u8) {
@@ -21,14 +17,11 @@ pub const TokenType = enum(u8) {
     GREATER_THAN = '>',
     COMA = ',',
 
-    pub fn identify(char: u8) !TokenType {
+    pub fn identify(char: u8) TokenType {
         switch (char) {
             '(', ')', ':', '-', '>', ',', '#' => |token| return @enumFromInt(token),
             // Explicit illegal characters: 'ε', 'λ'
-            else => if (isAlphaNum(char))
-                return TokenType.NAME
-            else
-                return error.IlegalCharacter,
+            else => return TokenType.NAME
         }
     }
 
@@ -43,6 +36,26 @@ pub const TokenType = enum(u8) {
 pub const Token = struct {
     tType: TokenType,
     data: ?[]u8 = null,
+
+    pub fn isReserved(this: *Token) bool {
+        return switch (this.tType) {
+            .COMMENT, .L_PARENTHESIS, .R_PARENTHESIS, .COLON, .DASH, .GREATER_THAN, .COMA => true,
+            else => false,
+        };
+    }
+
+    pub fn getToken(this: *Token) []const u8 {
+        return switch (this.tType) {
+            .COMMENT => "#",
+            .L_PARENTHESIS => "(",
+            .R_PARENTHESIS => ")",
+            .COLON => ":",
+            .DASH => "-",
+            .GREATER_THAN => ">",
+            .COMA => ",",
+            else => this.data.?,
+        };
+    }
 
     pub fn print(this: Token) void {
         std.log.debug("Token: {s}", .{@tagName(this.tType)});
@@ -122,12 +135,16 @@ pub const Tokenizer = struct {
         }
 
         while (cPos.pos < this.source.len) {
-            if (isWhitespace(this.source[cPos.pos])) {
+            const char = this.source[cPos.pos];
+            if (isWhitespace(char))
                 break;
-            }
 
-            if (TokenType.isKeyword(this.source[cPos.pos])) {
+            if (TokenType.isKeyword(char))
                 break;
+
+            if (!isAlphaNum(char)) {
+                std.log.err("Símbolo inesperado [{c}] en la línea {d}, columna {d}", .{ this.source[cPos.pos], cPos.line, cPos.col });
+                return error.IllegalCharacter;
             }
 
             cPos.movePos();
@@ -136,10 +153,7 @@ pub const Tokenizer = struct {
         if (cPos.pos == iPos.pos) {
             cPos.movePos();
 
-            const tType = TokenType.identify(this.source[iPos.pos]) catch |err| {
-                std.log.err("Símbolo inesperado [{c}] en la línea {d}, columna {d}", .{ this.source[iPos.pos], iPos.line, iPos.col });
-                return err;
-            };
+            const tType = TokenType.identify(this.source[iPos.pos]);
             return Token{ .tType = tType };
         }
 
